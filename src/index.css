@@ -41,7 +41,7 @@ p { margin: 0; }
   position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(90deg,#0e1019ec 0%,#10121cc4 26%,#15132133 64%,#0e0d1730),
     linear-gradient(0deg,#100b16ef 0%,transparent 34%,transparent 75%,#10101b70),
-    url('./assets/victoria-cover.jpg') center / cover no-repeat;
+    url('./assets/victoria-personal-cover.jpg') center / cover no-repeat;
 }
 .site-header, .site-footer {
   display: flex; justify-content: space-between; align-items: center;
@@ -168,7 +168,7 @@ p { margin: 0; }
   .title-content h1 { font-size: clamp(5rem, 8.3vw, 8.1rem); }
 }
 @media (max-width: 759px) {
-  .art { background-position: 65% center; }
+  .art { background-position: 82% center; }
   .title-content { text-shadow: 0 3px 22px #0d0914,0 0 40px #0d0914; }
 }
 .phone-toggle {
