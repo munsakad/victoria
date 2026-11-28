@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import travelerArt from './assets/traveler.png';
+import victoriaArt from './assets/victoria.png';
+import echoesArt from './assets/echoes-landscape.jpg';
+import silenceArt from './assets/silence-landscape.jpg';
+import stoneArt from './assets/trail-stone.jpg';
+import redbudArt from './assets/redbud.png';
+import hemlockArt from './assets/hemlock.png';
 
 const fragments = [[-5, 2], [5, -3], [-3, -10]];
 const gate = [0, -18];
+export const CROSSINGS = 5;
+const bridgeStart = -21.4;
+const bridgeSpacing = 3.8;
+const dock = step => bridgeStart - step * bridgeSpacing;
+const stoneZ = step => dock(step) - bridgeSpacing * 0.5;
+const laneX = lane => (lane - 1) * 2.15;
 
 export default function World(props) {
   const container = useRef(null);
@@ -30,9 +43,9 @@ export default function World(props) {
     const sky = warm ? (reunion ? 0x41213d : 0x271629) : 0x111c34;
     const accent = warm ? 0xff92b8 : 0x8dd8ff;
     scene.background = new THREE.Color(sky);
-    scene.fog = new THREE.FogExp2(sky, 0.035);
+    scene.fog = new THREE.FogExp2(sky, 0.031);
     const camera = new THREE.PerspectiveCamera(53, 1, 0.1, 130);
-    scene.add(new THREE.HemisphereLight(warm ? 0xffc4e1 : 0xd8e4ff, 0x332234, 2.25));
+    scene.add(new THREE.HemisphereLight(warm ? 0xffd6e5 : 0xd8e4ff, 0x645566, 2.9));
     const moonlight = new THREE.DirectionalLight(accent, 2);
     moonlight.position.set(-12, 18, -18);
     scene.add(moonlight);
@@ -44,7 +57,7 @@ export default function World(props) {
     const glow = mat(accent, { emissive: accent, emissiveIntensity: 1.8 });
     const ground = mat(warm ? 0x412a41 : 0x243648);
     const grass = mat(warm ? 0x5d3a58 : 0x354b60);
-    const path = mat(warm ? 0x8e6477 : 0x62748c);
+    const path = mat(warm ? 0xd1a7a7 : 0xa0afc0);
     const leaf = mat(warm ? 0x9d507d : 0x304660);
     const blush = mat(warm ? 0xda729a : 0x526d87);
     const bark = mat(warm ? 0x462633 : 0x33354a);
@@ -65,31 +78,69 @@ export default function World(props) {
       return object;
     }
 
-    box(ground, 0, -0.55, -8, 130, 1, 130);
+    const textures = new Set();
+    const loader = new THREE.TextureLoader();
+    function texture(source) {
+      const map = loader.load(source);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      textures.add(map);
+      return map;
+    }
+
+    const background = texture(warm ? echoesArt : silenceArt);
+    const backdrop = new THREE.MeshBasicMaterial({ map: background, fog: false, transparent: true, depthWrite: false });
+    backdrop.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+        '#include <map_fragment>\n diffuseColor.a *= smoothstep(0.28, 0.47, vMapUv.y);');
+    };
+    const scenery = mesh(new THREE.PlaneGeometry(168, 94.5), backdrop, 0, 19, -67);
+    scenery.renderOrder = -10;
+    const stoneMap = texture(stoneArt);
+    const groundMap = texture(stoneArt);
+    groundMap.wrapS = groundMap.wrapT = THREE.RepeatWrapping;
+    groundMap.repeat.set(32, 30);
+    ground.map = groundMap;
+    ground.color.set(warm ? 0xc68b9e : 0x9aacca);
+    for (const material of [path, dark, stone]) {
+      material.map = stoneMap;
+      material.roughness = 0.93;
+    }
+
+    if (reunion) {
+      box(ground, 0, -0.55, -8, 130, 1, 130);
+    } else {
+      box(ground, 0, -0.55, 10, 130, 1, 63.5);
+      box(ground, 0, -0.55, dock(CROSSINGS) - 12, 130, 1, 25);
+    }
     let seed = 64;
     const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     const jewel = new THREE.IcosahedronGeometry(1, 0);
     const tuft = new THREE.ConeGeometry(0.3, 0.65, 3);
-    const trunk = new THREE.CylinderGeometry(0.16, 0.35, 1, 6);
-    for (let i = 0; i < 50; i++) {
+    const treeTexture = texture(warm ? redbudArt : hemlockArt);
+    const treeMaterial = new THREE.SpriteMaterial({
+      map: treeTexture, color: warm ? 0xba9cae : 0x8799ba,
+      alphaTest: 0.35, fog: true, toneMapped: false,
+    });
+    materials.add(treeMaterial);
+    function tree(x, z, height) {
+      const sprite = new THREE.Sprite(treeMaterial);
+      sprite.center.set(0.5, 0.055);
+      sprite.position.set(x, 0, z);
+      sprite.scale.set(height * (warm ? 0.96 : 0.67), height, 1);
+      scene.add(sprite);
+    }
+    for (let i = 0; i < (reunion ? 37 : 43); i++) {
       const z = 11 - i * 0.76;
       const slab = box(i % 3 ? path : stone, Math.sin(i * 0.13) * 0.55, -0.02, z, 1.7 + rand(), 0.11, 0.65);
       slab.rotation.y = (rand() - 0.5) * 0.3;
     }
     for (let i = 0; i < 98; i++) {
       const x = (i % 2 ? -1 : 1) * (2.3 + rand() * 24);
-      const z = rand() * 45 - 31;
+      const z = rand() * 31 - 19;
       if (fragments.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < 1.6)) continue;
-      if (i % 3 === 0 && Math.abs(x) > (warm ? 8 : 9)) {
-        const height = 2.2 + rand() * 3;
-        const stem = mesh(trunk, bark, x, height / 2, z);
-        stem.scale.y = height;
-        for (let j = 0; j < 5; j++) {
-          const crown = mesh(jewel, j % 2 ? blush : leaf, x, height, z);
-          crown.position.set(x + (rand() - 0.5) * 2.1, height + rand() * 1.3, z + (rand() - 0.5) * 2.1);
-          crown.scale.set(1.35, 1.15, 1.35).multiplyScalar(0.7 + rand());
-          crown.rotation.y = rand() * 6;
-        }
+      if (i % 3 === 0 && Math.abs(x) > (warm ? 7.4 : 8.5)) {
+        tree(x, z, 4.4 + rand() * 7);
       } else if (!warm && i % 4 === 0) {
         const pillar = box(stone, x, 1, z, 0.7, 2.4 + rand() * 2, 0.8);
         pillar.rotation.z = (rand() - 0.5) * 0.52;
@@ -99,14 +150,11 @@ export default function World(props) {
         if (warm) mesh(jewel, blush, x, 0.43, z).scale.setScalar(0.13);
       }
     }
-    for (let i = 0; i < 15; i++) {
-      const mountain = mesh(jewel, dark, i * 8 - 56, -1, -52 - rand() * 20);
-      mountain.scale.set(10 + rand() * 8, 11 + rand() * 13, 10);
-      mountain.rotation.y = rand() * 6;
+    if (!reunion) {
+      for (let i = 0; i < 16; i++) {
+        tree((i % 2 ? 1 : -1) * (4.8 + rand() * 23), dock(CROSSINGS) - 2 - rand() * 15, 5.2 + rand() * 6);
+      }
     }
-    const moon = mesh(new THREE.SphereGeometry(4.4, 28, 16),
-      new THREE.MeshBasicMaterial({ color: warm ? 0xffb4cd : 0xbdd9f5, fog: false }), -16, 16, -47);
-    moon.name = 'Moon';
     const points = new Float32Array(310 * 3);
     for (let i = 0; i < points.length; i += 3) {
       points[i] = rand() * 95 - 47.5;
@@ -115,7 +163,7 @@ export default function World(props) {
     }
     const starGeometry = new THREE.BufferGeometry();
     starGeometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
-    const starMaterial = new THREE.PointsMaterial({ color: accent, size: 0.12, transparent: true, opacity: 0.7 });
+    const starMaterial = new THREE.PointsMaterial({ color: accent, size: 0.075, transparent: true, opacity: 0.53 });
     const stars = new THREE.Points(starGeometry, starMaterial);
     geometries.add(starGeometry);
     materials.add(starMaterial);
@@ -127,6 +175,8 @@ export default function World(props) {
     });
     const beacon = new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.13, depthWrite: false });
     const crystalBeam = reunion ? null : mesh(new THREE.CylinderGeometry(0.055, 0.39, 5, 8, 1, true), beacon, 0, 3.2, 0);
+    const gateGroup = new THREE.Group();
+    scene.add(gateGroup);
     if (reunion) {
       box(stone, 0, 1.3, -18, 5, 2.65, 3.6);
       const roof = mesh(new THREE.ConeGeometry(3.7, 2, 4), dark, 0, 3.5, -18);
@@ -138,32 +188,92 @@ export default function World(props) {
       scene.add(lamp);
     } else {
       for (const side of [-1, 1]) {
-        for (let i = 0; i < 5; i++) box(stone, side * 1.25, i * 0.65 + 0.33, gate[1], 0.7, 0.62, 0.95);
-        box(glow, side * 1.25, 2.1, gate[1] + 0.49, 0.08, 0.75, 0.04);
+        for (let i = 0; i < 5; i++) box(stone, side * 1.25, i * 0.65 + 0.33, gate[1], 0.7, 0.62, 0.95, gateGroup);
+        box(glow, side * 1.25, 2.1, gate[1] + 0.49, 0.08, 0.75, 0.04, gateGroup);
       }
       for (let i = 0; i <= 8; i++) {
         const a = i * Math.PI / 8;
-        const rock = box(stone, Math.cos(a) * 1.23, 3.05 + Math.sin(a) * 1.2, gate[1], 0.65, 0.55, 0.96);
+        const rock = box(stone, Math.cos(a) * 1.23, 3.05 + Math.sin(a) * 1.2, gate[1], 0.65, 0.55, 0.96, gateGroup);
         rock.rotation.z = a - Math.PI / 2;
       }
       const veil = new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
-      mesh(new THREE.PlaneGeometry(2.0, 3.5), veil, 0, 1.75, gate[1]);
-      mesh(jewel, glow, 0, 2.85, gate[1] + 0.22).scale.setScalar(0.27);
+      mesh(new THREE.PlaneGeometry(2.0, 3.5), veil, 0, 1.75, gate[1], gateGroup);
+      mesh(jewel, glow, 0, 2.85, gate[1] + 0.22, gateGroup).scale.setScalar(0.27);
+    }
+
+    const bridgeTiles = [];
+    let water = null;
+    const tileMaterial = mat(warm ? 0xae8090 : 0x8b9ba9, { map: stoneMap, emissive: accent, emissiveIntensity: 0.05 });
+    const visitedMaterial = mat(warm ? 0xffb2ba : 0xaadde9, { map: stoneMap, emissive: accent, emissiveIntensity: 0.14 });
+    const slipMaterial = mat(0x7f4a53, { map: stoneMap, emissive: 0xa73047, emissiveIntensity: 0.2 });
+    materials.add(tileMaterial);
+    materials.add(visitedMaterial);
+    materials.add(slipMaterial);
+    if (!reunion) {
+      const riverWidth = bridgeSpacing * CROSSINGS;
+      const rippleArt = document.createElement('canvas');
+      rippleArt.width = rippleArt.height = 256;
+      const brush = rippleArt.getContext('2d');
+      brush.fillStyle = '#a1a1a1';
+      brush.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 155; i++) {
+        const x = rand() * 256;
+        const y = rand() * 256;
+        const length = 4 + rand() * 36;
+        brush.strokeStyle = i % 2 ? '#d0d0d070' : '#52525270';
+        brush.beginPath();
+        brush.moveTo(x, y);
+        brush.quadraticCurveTo(x + length / 2, y + 2.5, x + length, y);
+        brush.stroke();
+      }
+      const ripples = new THREE.CanvasTexture(rippleArt);
+      ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
+      ripples.repeat.set(17, 5);
+      textures.add(ripples);
+      const surface = new THREE.MeshStandardMaterial({
+        color: warm ? 0x412e46 : 0x163848, emissive: warm ? 0x4c2939 : 0x193449,
+        emissiveIntensity: 0.42, roughness: 0.38, metalness: 0.32, map: ripples, bumpMap: ripples, bumpScale: 0.035,
+      });
+      water = box(surface, 0, -0.57, bridgeStart - riverWidth / 2, 130, 0.16, riverWidth + 0.8);
+      for (let step = 0; step <= CROSSINGS; step++) {
+        box(stone, 0, -0.2, dock(step), 6.1, 0.39, 1.16);
+        for (const side of [-1, 1]) {
+          box(stone, side * 3.04, 0.19, dock(step), 0.26, 0.76, 0.25);
+          box(gold, side * 3.04, 0.6, dock(step), 0.2, 0.18, 0.2);
+        }
+        if (step === CROSSINGS) break;
+        bridgeTiles.push([0, 1, 2].map(lane => {
+          const tile = box(tileMaterial, laneX(lane), -0.18, stoneZ(step), 1.62, 0.34, 1.38);
+          tile.userData.lane = lane;
+          return tile;
+        }));
+      }
     }
 
     function traveler(which) {
       const group = new THREE.Group();
       scene.add(group);
-      const cloak = mat(which ? 0xb65383 : 0x3a688c);
-      const trim = mat(which ? 0xffafca : 0x8fe0ff, { emissive: which ? 0xd74a90 : 0x319cca, emissiveIntensity: 0.48 });
-      mesh(new THREE.CylinderGeometry(0.24, 0.5, 0.98, 7), cloak, 0, 0.64, 0, group);
-      mesh(new THREE.IcosahedronGeometry(0.31, 1), cloak, 0, 1.28, 0, group);
-      mesh(new THREE.CylinderGeometry(0.25, 0.29, 0.13, 8), trim, 0, 1.01, 0, group);
-      const legs = [-0.17, 0.17].map(x => box(dark, x, 0.15, 0, 0.13, 0.31, 0.14, group));
-      return { group, legs };
+      const material = new THREE.SpriteMaterial({
+        map: texture(which ? victoriaArt : travelerArt), transparent: true, depthWrite: false, fog: true, toneMapped: false,
+      });
+      materials.add(material);
+      const sprite = new THREE.Sprite(material);
+      sprite.center.set(0.5, 0.05);
+      sprite.scale.set(1.57, 2.36, 1);
+      group.add(sprite);
+      const shadow = mesh(new THREE.CircleGeometry(0.48, 20),
+        new THREE.MeshBasicMaterial({ color: 0x09090e, opacity: 0.47, transparent: true, depthWrite: false }), 0, 0.015, 0, group);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.scale.y = 0.6;
+      return { group, sprite };
     }
     const avatar = traveler(role);
     avatar.group.position.set(role === 1 ? 0.8 : -0.8, 0, 6);
+    const initialProgress = latest.current.bridgeProgress;
+    let onBridge = !reunion && initialProgress > 0;
+    if (onBridge) avatar.group.position.set(0, 0, dock(initialProgress));
+    let animation = null;
+    let handledAttempt = null;
     const companion = reunion ? traveler(1 - role) : null;
     if (companion) {
       companion.group.position.set(role === 1 ? -0.8 : 0.8, 0, 6);
@@ -181,12 +291,22 @@ export default function World(props) {
       pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1,
         1 - (event.clientY - bounds.top) / bounds.height * 2);
       ray.setFromCamera(pointer, camera);
-      const selected = ray.intersectObjects(crystals.filter(crystal => crystal.visible))[0];
-      const point = selected ? selected.object.position.clone().setY(0) :
+      if (onBridge) {
+        const tiles = bridgeTiles[latest.current.bridgeProgress] || [];
+        const selected = ray.intersectObjects(tiles)[0];
+        if (selected) latest.current.onPick(selected.object.userData.lane);
+        return;
+      }
+      const selected = crystals.find(crystal => {
+        if (!crystal.visible) return false;
+        const screen = crystal.position.clone().project(camera);
+        return screen.z < 1 && Math.hypot((screen.x - pointer.x) * bounds.width, (screen.y - pointer.y) * bounds.height) < 104;
+      });
+      const point = selected ? selected.position.clone().setY(0) :
         ray.ray.intersectPlane(floor, new THREE.Vector3());
       if (!point) return;
       point.x = THREE.MathUtils.clamp(point.x, -12, 12);
-      point.z = THREE.MathUtils.clamp(point.z, reunion ? -15.65 : -20.2, 10);
+      point.z = THREE.MathUtils.clamp(point.z, reunion ? -15.65 : -20.55, 10);
       destination = point;
     }
     renderer.domElement.addEventListener('pointerdown', walkTo);
@@ -218,8 +338,9 @@ export default function World(props) {
     function render(now) {
       const delta = Math.min((now - previous) / 1000, 0.05);
       previous = now;
-      const { onCollect, onNear, onPosition, remotePosition, touch, paused } = latest.current;
-      const held = key => !paused && Boolean(keyboard[key] || touch.current[key]);
+      const { onCollect, onNear, onPosition, remotePosition, touch, paused, bridgeProgress,
+        unlocked, attempt, onFinished } = latest.current;
+      const held = key => !paused && !onBridge && Boolean(keyboard[key] || touch.current[key]);
       let dx = Number(held('d')) - Number(held('a'));
       let dz = Number(held('s')) - Number(held('w'));
       const pos = avatar.group.position;
@@ -234,18 +355,50 @@ export default function World(props) {
         const speed = destination ? Math.min(1, 5.5 * delta / Math.hypot(dx, dz)) :
           5.5 * delta / Math.hypot(dx, dz);
         pos.x = THREE.MathUtils.clamp(pos.x + dx * speed, -12, 12);
-        pos.z = THREE.MathUtils.clamp(pos.z + dz * speed, reunion ? -15.65 : -20.2, 10);
-        avatar.group.rotation.y = Math.atan2(-dx, -dz);
+        pos.z = THREE.MathUtils.clamp(pos.z + dz * speed, reunion ? -15.65 : -20.55, 10);
+
       }
-      const stride = moving ? Math.sin(now * 0.014) * 0.55 : 0;
-      avatar.legs[0].rotation.x = stride;
-      avatar.legs[1].rotation.x = -stride;
+      avatar.sprite.position.y = moving ? Math.sin(now * 0.013) * 0.045 : 0;
+      if (!reunion && unlocked && !onBridge && pos.z < -19.15 && Math.abs(pos.x) < 2.5) {
+        onBridge = true;
+        destination = null;
+        pos.set(0, 0, dock(bridgeProgress));
+      }
+      gateGroup.visible = !onBridge;
+      if (onBridge && attempt && attempt !== handledAttempt) {
+        handledAttempt = attempt;
+        animation = { start: now, attempt };
+      }
+      if (animation) {
+        const selection = animation.attempt;
+        const t = Math.min(1, (now - animation.start) / 950);
+        const first = t < 0.5;
+        const progress = first ? t * 2 : (t - 0.5) * 2;
+        const travel = first ? progress : 1 - progress;
+        pos.x = laneX(selection.lane) * travel;
+        pos.z = selection.safe ? dock(selection.step) - bridgeSpacing * t :
+          dock(selection.step) - bridgeSpacing * 0.5 * travel;
+        pos.y = Math.sin(progress * Math.PI) * (first || selection.safe ? 0.66 : -0.46);
+        const tile = bridgeTiles[selection.step][selection.lane];
+        tile.position.y = !selection.safe && !first ? -0.18 - 0.8 * Math.sin(progress * Math.PI) : -0.18;
+        tile.material = selection.safe ? visitedMaterial : slipMaterial;
+        if (t >= 1) {
+          tile.material = selection.safe ? visitedMaterial : tileMaterial;
+          animation = null;
+          onFinished(selection);
+        }
+      }
+      if (water) {
+        water.material.emissiveIntensity = 0.42 + Math.sin(now * 0.0012) * 0.075;
+        water.position.y = -0.57 + Math.sin(now * 0.0021) * 0.03;
+        water.material.map.offset.x = now * 0.000065;
+      }
       crystals.forEach((crystal, i) => {
         crystal.visible = i >= collected;
         crystal.position.y = 0.85 + Math.sin(now * 0.003 + i) * 0.18;
         crystal.rotation.y += delta * 1.9;
       });
-      if (collected < crystals.length && pos.distanceTo(new THREE.Vector3(fragments[collected][0], 0, fragments[collected][1])) < 0.85) {
+      if (collected < crystals.length && pos.distanceTo(new THREE.Vector3(fragments[collected][0], 0, fragments[collected][1])) < 1.05) {
         collected++;
         onCollect(collected);
       }
@@ -254,7 +407,7 @@ export default function World(props) {
         if (crystalBeam.visible) crystalBeam.position.set(fragments[collected][0], 3.2, fragments[collected][1]);
       }
       const next = reunion ? (Math.hypot(pos.x, pos.z + 15.5) < 2.4 ? 'home' : '') :
-        (Math.hypot(pos.x, pos.z - gate[1]) < 2.4 ? 'gate' : '');
+        (onBridge ? 'bridge' : Math.hypot(pos.x, pos.z - gate[1]) < 2.4 ? 'gate' : '');
       if (next !== nearby) { nearby = next; onNear(next); }
       if (reunion) onPosition(pos.x, pos.z);
       if (companion && online && remotePosition.current) {
@@ -263,8 +416,8 @@ export default function World(props) {
         companion.group.position.lerp(new THREE.Vector3(x, 0, z), Math.min(1, delta * 13));
       }
       stars.rotation.y = Math.sin(now * 0.00017) * 0.035;
-      camera.position.set(pos.x, 4.7, pos.z + 6.6);
-      camera.lookAt(pos.x, 0.75, pos.z - 3.0);
+      camera.position.set(pos.x, onBridge ? 5.35 : 4.55, pos.z + 6.7);
+      camera.lookAt(pos.x, onBridge ? 0.2 : 1.45, pos.z - (onBridge ? 4.4 : 3.9));
       renderer.render(scene, camera);
       frame = requestAnimationFrame(render);
     }
@@ -278,6 +431,7 @@ export default function World(props) {
       renderer.domElement.removeEventListener('pointerdown', walkTo);
       geometries.forEach(geometry => geometry.dispose());
       materials.forEach(material => material.dispose());
+      textures.forEach(map => map.dispose());
       renderer.dispose();
       renderer.domElement.remove();
     };

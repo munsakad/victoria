@@ -39,9 +39,9 @@ p { margin: 0; }
 .title-screen { min-height: 100svh; position: relative; display: grid; grid-template-rows: auto 1fr auto; isolation: isolate; }
 .art {
   position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(180deg,#0d0b17b0,transparent 25%,#1b0e2459 48%,#120c1b80 70%,#0a0810eb),
-    radial-gradient(ellipse at 50% 51%,#150b1c6b 0%,transparent 62%),
-    url('./haven-cover.png') center 55% / cover no-repeat;
+  background: linear-gradient(90deg,#0e1019ec 0%,#10121cc4 26%,#15132133 64%,#0e0d1730),
+    linear-gradient(0deg,#100b16ef 0%,transparent 34%,transparent 75%,#10101b70),
+    url('./assets/victoria-cover.jpg') center / cover no-repeat;
 }
 .site-header, .site-footer {
   display: flex; justify-content: space-between; align-items: center;
@@ -161,3 +161,62 @@ p { margin: 0; }
   .title-content h1 { font-size: clamp(3.5rem, 9vw, 7rem); }
   .title-actions { margin-top: 1.35rem; }
 }
+
+@media (min-width: 760px) {
+  .title-content { justify-self: start; text-align: left; padding-left: clamp(2.6rem, 8vw, 8.5rem); }
+  .title-actions, .dedication { justify-content: flex-start; }
+  .title-content h1 { font-size: clamp(5rem, 8.3vw, 8.1rem); }
+}
+@media (max-width: 759px) {
+  .art { background-position: 65% center; }
+  .title-content { text-shadow: 0 3px 22px #0d0914,0 0 40px #0d0914; }
+}
+.phone-toggle {
+  position: absolute; right: 1rem; bottom: 3.2rem; display: flex; align-items: center; gap: 0.5rem;
+  background: #231830ed; border-color: #ffbddd72; font-size: 0.84rem; font-weight: 700;
+}
+.phone-toggle > span:first-child { color: #ffb0cc; font-size: 1.12rem; }
+.phone-dot { width: 0.42rem; height: 0.42rem; background: #ffa9c6; border-radius: 50%; }
+.phone {
+  position: absolute; top: 3.85rem; right: 1rem; z-index: 2; width: min(300px,calc(100% - 2rem));
+  padding: 0.8rem; border: 1px solid #dd9bb655; border-radius: 18px; color: #fcf0f6;
+  background: #1a1322f2; box-shadow: 0 18px 50px #0b081c80; backdrop-filter: blur(12px);
+}
+.phone-header { display: flex; align-items: center; justify-content: space-between; padding: 0 0.15rem 0.6rem; }
+.phone-header strong { display: block; font-size: 1.03rem; }
+.phone small, .phone-guide p { color: var(--muted); font-size: 0.73rem; }
+.phone-header button { padding: 0.2rem 0.65rem; font-size: 1.1rem; }
+.phone-call { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 0.55rem; }
+.phone-call button { font-size: 0.73rem; padding: 0.33rem 0.52rem; }
+.phone-call span { color: #d7b0c5; font-size: 0.73rem; }
+.phone-call .end-call { background: #6d2c46; }
+.phone-tabs { display: flex; gap: 0.35rem; }
+.phone-tabs button { flex: 1; padding: 0.42rem; font-size: 0.76rem; }
+.phone-tabs [aria-pressed=true] { background: #f3abc4; color: #231120; font-weight: 700; }
+.phone-thread { height: 132px; display: flex; flex-direction: column; gap: 0.38rem; overflow: auto; padding: 0.5rem 0.05rem; }
+.phone-thread p { align-self: flex-start; max-width: 92%; padding: 0.35rem 0.56rem; background: #34233d; border-radius: 8px; overflow-wrap: anywhere; font-size: 0.83rem; }
+.phone-thread small { display: block; }
+.phone-thread .outgoing { align-self: flex-end; background: #5b304d; }
+.phone-thread .phone-empty { color: var(--muted); background: none; padding-left: 0; }
+.phone-compose { display: flex; gap: 0.32rem; }
+.phone-compose input { min-width: 0; font-size: 0.8rem; padding: 0.55rem; }
+.phone-compose button { padding: 0.45rem 0.65rem; }
+.phone-guide { margin-top: 0.55rem; }
+.phone-guide > button { width: 100%; padding: 0.4rem; margin-bottom: 0.45rem; font-size: 0.76rem; }
+.phone-guide ol { list-style: none; margin: 0.43rem 0 0; padding: 0; display: grid; gap: 0.25rem; }
+.phone-guide li button { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.55rem; font-size: 0.77rem; }
+.phone-guide li button.crossed { color: #9fd3b9; background: #20372f; }
+.crossing-status { margin-top: 0.5rem; }
+.bridge-controls .eyebrow { margin-bottom: 0.36rem; color: var(--rose); }
+@media (max-width: 740px), (max-height: 600px) {
+  .phone { top: auto; right: 0.55rem; bottom: 4.55rem; max-height: min(65svh, 360px); overflow: auto; }
+  .phone-toggle { right: 0.55rem; bottom: 1.65rem; z-index: 3; }
+  .phone-thread { height: 105px; }
+  .bridge-controls { width: min(320px,calc(100% - 1.1rem)); }
+}
+@media (pointer: coarse) {
+  .phone-toggle { bottom: 5.65rem; }
+  .phone { bottom: 8.65rem; }
+  .bridge-controls { bottom: 0.55rem; left: 0.55rem; transform: none; width: min(280px,calc(100% - 8.8rem)); }
+  .bridge-controls .runes button { padding: 0.5rem 0.3rem; }
+}.phone-receipt { margin-top: 0.45rem; }

@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import Peer from 'peerjs';
-import World from './World';
+import World, { CROSSINGS } from './World';
+import Phone from './Phone';
+import { useRoomCall } from './useRoomCall';
 
 const worlds = ['Kingdom of Silence', 'Kingdom of Echoes'];
 const runes = ['Moon', 'Rose', 'Star'];
-const fresh = () => ({ count: 0, ready: false });
-const roomId = code => 'until-we-find-each-other-' + code.toLowerCase();
+const fresh = () => ({ count: 0, gate: false, bridge: 0, ready: false });
+const roomId = code => 'until-we-find-each-other-v2-' + code.toLowerCase();
 const normalize = value => value.trim().toLowerCase().replace(/[.!?]+$/, '');
+const practiceRoutes = [[0, 1, 2, 1, 0], [2, 0, 1, 2, 1]];
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
+const iceError = 'The peer connection timed out. Keep the host tab open, then try again or switch networks.';
+
+async function peerOptions() {
+  const endpoint = process.env.REACT_APP_TURN_ENDPOINT;
+  if (!endpoint) return {};
+  const response = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error('Relay credentials unavailable');
+  const { iceServers } = await response.json();
+  if (!Array.isArray(iceServers) || !iceServers.length) throw new Error('No relay configuration');
+  return { config: { iceServers } };
+}
 
 export default function App() {
   const [panel, setPanel] = useState(window.location.hash.startsWith('#room=') ? 'join' : '');
@@ -18,7 +32,6 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [players, setPlayers] = useState([fresh(), fresh()]);
   const [messages, setMessages] = useState([]);
-  const [entry, setEntry] = useState('');
   const [answer, setAnswer] = useState('');
   const [guess, setGuess] = useState('');
   const [hint, setHint] = useState('');
@@ -28,9 +41,14 @@ export default function App() {
   const [prologue, setPrologue] = useState(false);
   const [copied, setCopied] = useState(false);
   const [near, setNear] = useState('');
+  const [trail, setTrail] = useState('');
+  const [attempt, setAttempt] = useState(null);
+  const [routes, setRoutes] = useState(practiceRoutes);
   const [clues, setClues] = useState(() => [0, 0]);
   const peer = useRef(null);
   const link = useRef(null);
+  const negotiation = useRef(0);
+  const request = useRef(0);
   const remotePosition = useRef(null);
   const touch = useRef({});
   const answerRef = useRef('');
@@ -39,15 +57,29 @@ export default function App() {
   const reunion = players.every(player => player.ready);
   const me = players[role];
   const partner = players[1 - role];
-  const sent = messages.filter(message => message.from === role).length;
+  const call = useRoomCall(peer, link);
   const send = data => { if (link.current?.open) link.current.send(data); };
 
-  useEffect(() => () => peer.current?.destroy(), []);
-
-  function reset() {
+  useEffect(() => () => {
+    request.current++;
+    window.clearTimeout(negotiation.current);
     peer.current?.destroy();
+  }, []);
+
+  function closeRoom() {
+    request.current++;
+    window.clearTimeout(negotiation.current);
+    const client = peer.current;
     peer.current = null;
     link.current = null;
+    client?.destroy();
+  }
+
+  function reset() {
+    call.stop();
+    setTrail('');
+    setAttempt(null);
+    closeRoom();
     remotePosition.current = null;
     touch.current = {};
     setMode('');
@@ -55,7 +87,6 @@ export default function App() {
     setConnected(false);
     setPlayers([fresh(), fresh()]);
     setMessages([]);
-    setEntry('');
     setGuess('');
     setHint('');
     setCode('');
@@ -72,7 +103,7 @@ export default function App() {
     setPlayers(current => current.map((player, i) => i === index ? { ...player, ...change } : player));
   }
 
-  function connect(host) {
+  async function connect(host) {
     const key = host ? newCode() : code.trim().toLowerCase();
     if (!/^[0-9a-f]{24}$/.test(key)) {
       setStatus('Enter the full invitation code.');
@@ -82,44 +113,71 @@ export default function App() {
       setStatus('Write a memory answer before creating the room.');
       return;
     }
-    peer.current?.destroy();
-    link.current = null;
+    closeRoom();
+    const connectionRequest = request.current;
     setStatus(host ? 'Creating your room…' : 'Finding your room…');
     setCode(key);
     setRole(host ? 0 : 1);
     answerRef.current = normalize(answer);
     const symbols = Array.from(crypto.getRandomValues(new Uint8Array(2)), n => n % 3);
     setClues(symbols);
-    const client = host ? new Peer(roomId(key)) : new Peer();
+    const numbers = crypto.getRandomValues(new Uint8Array(CROSSINGS * 2));
+    const paths = [0, 1].map(i => Array.from(numbers.slice(i * CROSSINGS, (i + 1) * CROSSINGS), n => n % 3));
+    setRoutes(paths);
+    let options;
+    try {
+      options = await peerOptions();
+    } catch {
+      if (request.current === connectionRequest) setStatus('The game’s relay is unavailable. Try again in a moment.');
+      return;
+    }
+    if (request.current !== connectionRequest) return;
+    const client = host ? new Peer(roomId(key), options) : new Peer(options);
     peer.current = client;
+    let joined = false;
 
     function bind(connection) {
+      if (!connection) { setStatus(iceError); return; }
       if (link.current) { connection.close(); return; }
       link.current = connection;
+      window.clearTimeout(negotiation.current);
+      negotiation.current = window.setTimeout(() => {
+        if (link.current !== connection || connection.open) return;
+        link.current = null;
+        connection.close();
+        setStatus(host ? 'The last connection timed out. Victoria can try the same invitation again.' : iceError);
+      }, 16000);
       connection.on('open', () => {
+        if (peer.current !== client || link.current !== connection) return;
+        window.clearTimeout(negotiation.current);
+        joined = true;
         setConnected(true);
         setMode('online');
         setPrologue(true);
         setPanel('');
         setStatus('');
-        if (host) connection.send({ type: 'setup', symbols, dedication: dedication.trim() });
+        if (host) connection.send({ type: 'setup', symbols, paths, dedication: dedication.trim() });
         setLetter(host ? dedication.trim() : '');
       });
       connection.on('data', data => {
-        if (!data || typeof data !== 'object') return;
+        if (link.current !== connection || !data || typeof data !== 'object') return;
         const other = host ? 1 : 0;
         switch (data.type) {
           case 'setup':
             if (!host && Array.isArray(data.symbols)) {
               setClues(data.symbols);
+              if (Array.isArray(data.paths) && data.paths.length === 2 && data.paths.every(path =>
+                Array.isArray(path) && path.length === CROSSINGS && path.every(lane => Number.isInteger(lane) && lane >= 0 && lane < 3))) setRoutes(data.paths);
               setLetter(String(data.dedication || '').slice(0, 500));
             }
             break;
           case 'message':
-            if (typeof data.text === 'string') setMessages(current => [...current, { from: other, text: data.text.slice(0, 160) }]);
+            if (typeof data.text === 'string') setMessages(current => [...current.slice(-99), { from: other, text: data.text.slice(0, 160) }]);
             break;
           case 'progress': updatePlayer(other, { count: Math.min(3, Math.max(0, Number(data.count) || 0)) }); break;
+          case 'crossing': updatePlayer(other, { bridge: Math.min(CROSSINGS, Math.max(0, Number(data.step) || 0)) }); break;
           case 'ready': updatePlayer(other, { ready: true }); break;
+          case 'voice-ended': call.stop(); break;
           case 'position':
             if (Number.isFinite(data.x) && Number.isFinite(data.z)) remotePosition.current = { x: data.x, z: data.z };
             break;
@@ -129,7 +187,7 @@ export default function App() {
           case 'result':
             if (!host) {
               setHint(data.ok ? 'The gate remembers.' : 'That memory did not open the gate. Ask for a hint.');
-              if (data.ok) { updatePlayer(1, { ready: true }); connection.send({ type: 'ready' }); }
+              if (data.ok) updatePlayer(1, { gate: true });
             }
             break;
           default: break;
@@ -137,27 +195,37 @@ export default function App() {
       });
       const disconnected = () => {
         if (link.current !== connection) return;
+        window.clearTimeout(negotiation.current);
+        call.stop();
         setConnected(false);
         link.current = null;
-        setStatus('The connection ended. Return to the title to start a new room.');
+        if (joined) setStatus('The connection ended. Return to the title to start a new room.');
+        else setStatus(host ? 'The connection failed. Victoria can try the same invitation again.' : iceError);
       };
       connection.on('close', disconnected);
       connection.on('error', disconnected);
     }
 
+    client.on('call', call.receive);
     client.on('open', () => {
+      if (peer.current !== client) return;
       if (host) setStatus('Share this private invitation with Victoria.');
       else bind(client.connect(roomId(key), { reliable: true }));
     });
     client.on('connection', connection => {
-      if (host && !link.current) bind(connection);
+      if (peer.current === client && host && !joined && !link.current) bind(connection);
       else connection.close();
     });
-    client.on('error', () => setStatus('Could not reach the room. Check the code and make sure the host is online, then try again.'));
+    client.on('error', () => {
+      if (peer.current !== client || joined) return;
+      window.clearTimeout(negotiation.current);
+      setStatus('Could not reach the room. Check the code and make sure the host is online, then try again.');
+    });
   }
 
   function practice() {
     setClues([0, 2]);
+    setRoutes(practiceRoutes);
     setPlayers([fresh(), fresh()]);
     setRole(0);
     setLetter(dedication.trim());
@@ -177,18 +245,34 @@ export default function App() {
       if (normalize(guess)) send({ type: 'guess', value: guess.slice(0, 120) });
       return;
     }
-    updatePlayer(role, { ready: true });
-    send({ type: 'ready' });
+    updatePlayer(role, { gate: true });
     setHint('Your gate is open.');
   }
 
-  function sendMessage(event) {
-    event.preventDefault();
-    const body = entry.trim();
-    if (!body || sent >= me.count) return;
-    setMessages(current => [...current, { from: role, text: body }]);
+  function pickLane(lane) {
+    if (attempt || me.ready || !me.gate || near !== 'bridge') return;
+    setAttempt({ lane, step: me.bridge, safe: routes[role][me.bridge] === lane });
+    setTrail('');
+  }
+
+  function finishCrossing(selection) {
+    setAttempt(null);
+    if (!selection.safe) {
+      setTrail('That stone gave way. Ask your partner which lane is safe and try again.');
+      return;
+    }
+    const step = selection.step + 1;
+    const finished = step === CROSSINGS;
+    updatePlayer(role, { bridge: step, ready: finished });
+    send({ type: 'crossing', step });
+    if (finished) send({ type: 'ready' });
+    setTrail(finished ? '' : `Crossing ${step} secured.`);
+  }
+
+  function sendMessage(body) {
+    if (mode === 'online' && !link.current?.open) return;
+    setMessages(current => [...current.slice(-99), { from: role, text: body }]);
     send({ type: 'message', text: body });
-    setEntry('');
   }
 
   const invite = code ? `${window.location.origin}${window.location.pathname}#room=${code}` : '';
@@ -205,6 +289,8 @@ export default function App() {
     <main className={`game ${reunion ? 'haven' : role ? 'echoes' : 'silence'}`}>
       <World key={`${role}-${reunion}`} role={role} reunion={reunion} progress={me.count}
         onCollect={collect} onNear={setNear} onPosition={position}
+        unlocked={me.gate} bridgeProgress={me.bridge}
+        attempt={attempt} onPick={pickLane} onFinished={finishCrossing}
         remotePosition={remotePosition} touch={touch} online={mode === 'online'} paused={prologue || letterOpen} />
       <header className="game-header">
         <button className="quiet" onClick={reset}>← Title</button>
@@ -213,28 +299,26 @@ export default function App() {
       <section className="objective">
         <p className="eyebrow">{reunion ? 'EPILOGUE' : 'CHAPTER I · A SIGN OF LIFE'}</p>
         <h1>{reunion ? 'Haven' : worlds[role]}</h1>
-        <p>{reunion ? 'Follow the path to the cottage and find your letter.' : me.ready ? 'Wait for the other traveler to open their gate.' : me.count < 3 ? 'Gather three glowing fragments to empower the gate.' : 'Find the stone arch and choose the rune marked in your partner’s world.'}</p>
-        {!reunion && <><div className="fragments" aria-label={`${me.count} of 3 fragments`}>{[1, 2, 3].map(n => <span key={n} className={n <= me.count ? 'lit' : ''}>◆</span>)}</div>
+        <p>{reunion ? 'Follow the path to the cottage and find your letter.' : me.ready ? 'Wait at the far shore for your partner.' : me.gate ? 'Follow your partner’s directions and choose a stone at each river crossing.' : me.count < 3 ? 'Gather three glowing fragments to empower the gate.' : 'Find the stone arch and choose the rune marked in your partner’s world.'}</p>
+        {!reunion && !me.gate && <><div className="fragments" aria-label={`${me.count} of 3 fragments`}>{[1, 2, 3].map(n => <span key={n} className={n <= me.count ? 'lit' : ''}>◆</span>)}</div>
           <p className="rune">The rune for your partner is <strong>{runes[clues[1 - role]]}</strong>.</p></>}
-        {mode === 'practice' && !reunion && <button className="quiet" onClick={() => { setRole(1 - role); setHint(''); setNear(''); setGuess(''); }}>Switch to {role === 0 ? 'Victoria' : 'the traveler'} ↔</button>}
+        {!reunion && me.gate && <p className="crossing-status" aria-live="polite">{me.bridge}/{CROSSINGS} crossings · {trail || 'Keep to the lane your partner calls out.'}</p>}
+        {mode === 'practice' && !reunion && <button className="quiet" onClick={() => { setRole(1 - role); setAttempt(null); setTrail(''); setHint(''); setNear(''); setGuess(''); }}>Switch to {role === 0 ? 'Victoria' : 'the traveler'} ↔</button>}
       </section>
-      {!reunion && <aside className="stone">
-        <h2>Whisperstone</h2>
-        <p>{partner.count}/3 companion fragments · {me.count - sent} message energy</p>
-        <div className="messages" aria-live="polite">{messages.length ? messages.map((message, i) => <p key={i}><strong>{message.from === 1 ? 'Victoria' : 'Traveler'}</strong> {message.text}</p>) : <p>Each fragment powers one message.</p>}</div>
-        <form onSubmit={sendMessage}>
-          <input aria-label="Whisperstone message" placeholder="Send a whisper…" maxLength={160} value={entry} onChange={event => setEntry(event.target.value)} />
-          <button type="submit" aria-label="Send whisper" disabled={sent >= me.count || !entry.trim() || (mode === 'online' && !connected)}>↗</button>
-        </form>
-      </aside>}
+      <Phone partnerName={role ? 'Traveler' : 'Victoria'} mode={mode} connected={connected}
+        messages={messages} role={role} route={routes[1 - role]} partner={partner}
+        rune={runes[clues[1 - role]]} onSend={sendMessage} call={call} onHangUp={() => {
+          send({ type: 'voice-ended' });
+          call.stop();
+        }} />
       {status && <p className="connection-note" role="status">{status}</p>}
       {prologue && <div className="overlay"><section className="dialog letter" role="dialog" aria-modal="true" aria-label="The Shattering">
         <p className="eyebrow">HAVEN</p><h2>The Shattering</h2>
         <p>One night beneath the stars, Victoria asked, “If we ever lost each other, how would you find me?”</p>
-        <p className="story-beat">Before you could answer, the sky broke. You awoke in different worlds with a Whisperstone and one reason to find your way home.</p>
+        <p className="story-beat">Before you could answer, the sky broke. You awoke in different worlds with one phone signal and one reason to find your way home.</p>
         <button className="primary" autoFocus onClick={() => setPrologue(false)}>Begin Chapter I →</button>
       </section></div>}
-      {near === 'gate' && !me.ready && <div className="interaction">
+      {near === 'gate' && !me.gate && <div className="interaction">
         <h2>The memory gate</h2>
         {me.count < 3 ? <p>Collect all three fragments first.</p> : <>
           <div className="runes">{runes.map((rune, i) => <button key={rune} onClick={() => {
@@ -250,6 +334,12 @@ export default function App() {
           {hint && hint !== 'memory' && <p role="status">{hint}</p>}
         </>}
       </div>}
+      {near === 'bridge' && me.gate && !me.ready && <section className="interaction bridge-controls" aria-label="River crossing">
+        <p className="eyebrow">CROSSING {me.bridge + 1} OF {CROSSINGS}</p>
+        <h2>Which stone is safe?</h2>
+        <div className="runes">{['Left', 'Center', 'Right'].map((lane, index) =>
+          <button key={lane} disabled={Boolean(attempt)} onClick={() => pickLane(index)}>{lane}</button>)}</div>
+      </section>}
       {reunion && near === 'home' && <button className="primary read-letter" onClick={() => setLetterOpen(true)}>♡ Read Victoria’s letter</button>}
       {letterOpen && <div className="overlay"><section className="dialog letter" role="dialog" aria-modal="true" aria-label="Letter for Victoria">
         <button className="close" aria-label="Close letter" onClick={() => setLetterOpen(false)}>×</button>
@@ -286,11 +376,11 @@ export default function App() {
         <button className="close" onClick={reset} aria-label="Close">×</button>
         <span className="heart">♡</span>
         <h2>{panel === 'host' ? 'Create a room' : panel === 'join' ? 'Join a room' : 'How to play'}</h2>
-        {panel === 'help' ? <p>Gather three fragments in each world. Send messages with your Whisperstone to share the rune your partner needs. Meet at the gates to find your way back to Haven. Move with WASD, the arrow keys, or the touch controls. You can also click or tap the ground to walk there.</p> :
+        {panel === 'help' ? <p>Gather three fragments in each world. Use the in-game phone to text or call your partner. Share their gate rune and guide them over five river crossings using the Guide screen. Both travelers must reach the far shore to find Haven. Move with WASD, the arrow keys, or the touch controls. You can also click or tap the ground to walk there.</p> :
           panel === 'host' && invite ? <>
             <label htmlFor="invite">Private invitation</label><input id="invite" value={invite} readOnly onFocus={event => event.target.select()} />
             <button className="primary" onClick={async () => { try { await navigator.clipboard.writeText(invite); setCopied(true); } catch { document.getElementById('invite')?.select(); } }}>{copied ? 'Link copied' : 'Copy invitation'}</button>
-            <button className="quiet" onClick={() => { setCode(''); setStatus(''); peer.current?.destroy(); link.current = null; }}>Create a new invitation</button>
+            <button className="quiet" onClick={() => { closeRoom(); setCopied(false); setCode(''); setStatus(''); }}>Create a new invitation</button>
           </> : <form onSubmit={event => { event.preventDefault(); connect(panel === 'host'); }}>
             {panel === 'host' ? <>
               <label htmlFor="answer">What did you notice about Victoria before she noticed it herself?</label>
