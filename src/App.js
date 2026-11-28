@@ -7,6 +7,7 @@ import { useRoomCall } from './useRoomCall';
 
 const worlds = ['Kingdom of Silence', 'Kingdom of Echoes'];
 const runes = ['Moon', 'Rose', 'Star'];
+const lanes = ['Left', 'Center', 'Right'];
 const fresh = () => ({ shore: false, count: 0, gate: false, bridge: 0, ready: false, lights: 0 });
 const roomId = code => 'until-we-find-each-other-v3-' + code.toLowerCase();
 const normalize = value => value.trim().toLowerCase().replace(/[.!?]+$/, '');
@@ -42,6 +43,7 @@ export default function App() {
   const [prologue, setPrologue] = useState(false);
   const [copied, setCopied] = useState(false);
   const [near, setNear] = useState('');
+  const [aimedLane, setAimedLane] = useState(1);
   const [trail, setTrail] = useState('');
   const [attempt, setAttempt] = useState(null);
   const [routes, setRoutes] = useState(practiceRoutes);
@@ -273,6 +275,7 @@ export default function App() {
     setTrail('');
     setHint('');
     setNear('');
+    setAimedLane(1);
     setGuess('');
   }
 
@@ -321,7 +324,7 @@ export default function App() {
     }
   };
 
-  if (game && prologue) return <Beach ready={me.shore} partnerReady={partner.shore}
+  if (game && prologue) return <Beach role={role} ready={me.shore} partnerReady={partner.shore}
     connected={connected} online={mode === 'online'} onReady={finishStars}
     onContinue={() => setPrologue(false)} onLocal={continueLocally} onExit={reset} />;
 
@@ -330,7 +333,7 @@ export default function App() {
       <World key={`${role}-${reunion}`} role={role} reunion={reunion} progress={me.count}
         onCollect={collect} onNear={setNear} onPosition={position}
         unlocked={me.gate} bridgeProgress={me.bridge}
-        attempt={attempt} onPick={pickLane} onFinished={finishCrossing}
+        attempt={attempt} onPick={pickLane} onAim={setAimedLane} onFinished={finishCrossing}
         lights={players.map(player => player.lights)} allLights={allLights}
         remotePosition={remotePosition} touch={touch} online={mode === 'online'} paused={letterOpen} />
       <header className="game-header">
@@ -342,7 +345,7 @@ export default function App() {
         <h1>{reunion ? 'Haven Lighthouse' : worlds[role]}</h1>
         <p>{reunion ? (allLights ? 'The lighthouse is lit. Follow the path to the cottage for Victoria’s letter.' :
           me.lights === 2 ? 'Your lanterns are lit. Help your partner find theirs.' : 'Find your next lantern by its beam and light it. You each have two.') :
-          me.ready ? 'You reached the far shore. Your partner still has to cross. Open Phone → Guide to send their safe steps.' : me.gate ? 'Follow your partner’s directions and choose a stone at each river crossing.' : me.count < 3 ? 'Gather three glowing fragments to empower the gate.' : 'Find the stone arch and choose the rune marked in your partner’s world.'}</p>
+          me.ready ? 'You reached the far shore. Your partner still has to cross. Open Phone → Guide to send their safe steps.' : me.gate ? 'Line up with the stone your partner calls out, then jump.' : me.count < 3 ? 'Gather three glowing fragments to empower the gate.' : 'Find the stone arch and choose the rune marked in your partner’s world.'}</p>
         {!reunion && !me.gate && <><div className="fragments" aria-label={`${me.count} of 3 fragments`}>{[1, 2, 3].map(n => <span key={n} className={n <= me.count ? 'lit' : ''}>◆</span>)}</div>
           <p className="rune">The rune for your partner is <strong>{runes[clues[1 - role]]}</strong>.</p></>}
         {!reunion && me.gate && <p className="crossing-status" aria-live="polite">{me.bridge}/{CROSSINGS} crossings · {trail || 'Keep to the lane your partner calls out.'}</p>}
@@ -375,9 +378,9 @@ export default function App() {
       </div>}
       {near === 'bridge' && me.gate && !me.ready && <section className="interaction bridge-controls" aria-label="River crossing">
         <p className="eyebrow">CROSSING {me.bridge + 1} OF {CROSSINGS}</p>
-        <h2>Which stone is safe?</h2>
-        <div className="runes">{['Left', 'Center', 'Right'].map((lane, index) =>
-          <button key={lane} disabled={Boolean(attempt)} onClick={() => pickLane(index)}>{lane}</button>)}</div>
+        <h2>{lanes[aimedLane]} lane</h2>
+        <p>Move sideways or tap a stone to line up. Jump with Space.</p>
+        <button className="primary bridge-jump" disabled={Boolean(attempt)} onClick={() => pickLane(aimedLane)}>Jump</button>
       </section>}
       {reunion && near === 'lantern' && !allLights && <button className="primary read-letter" onClick={lightLantern}>Light lantern {me.lights + 1}</button>}
       {reunion && near === 'home' && allLights && <button className="primary read-letter" onClick={() => setLetterOpen(true)}>♡ Read Victoria’s letter</button>}
@@ -417,7 +420,7 @@ export default function App() {
         <button className="close" onClick={reset} aria-label="Close">×</button>
         <span className="heart">♡</span>
         <h2>{panel === 'host' ? 'Create a room' : panel === 'join' ? 'Join a room' : 'How to play'}</h2>
-        {panel === 'help' ? <p>Trace the stars together at the beach. After the storm, gather fragments and use your phone’s Guide to share gate runes and safe river crossings. When both travelers reach Haven, light all four lanterns and head for the cottage. Move with WASD, arrow keys, touch controls, or click and tap to walk.</p> :
+        {panel === 'help' ? <p>Start under the stars, then steer and jump to escape the tide. Use your phone’s Guide to share gate runes and safe river crossings. At each landing, line up and jump. At Haven, light all four lanterns and head for the cottage. Use WASD, arrow keys, or touch controls. Press Space or tap Jump to jump.</p> :
           panel === 'host' && invite ? <>
             <label htmlFor="invite">Private invitation</label><input id="invite" value={invite} readOnly onFocus={event => event.target.select()} />
             <button className="primary" onClick={async () => { try { await navigator.clipboard.writeText(invite); setCopied(true); } catch { document.getElementById('invite')?.select(); } }}>{copied ? 'Link copied' : 'Copy invitation'}</button>

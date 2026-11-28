@@ -5,18 +5,22 @@ import App from './App';
 jest.mock('./World', () => ({
   __esModule: true,
   CROSSINGS: 5,
-  default: function PlayableWorld({ progress, unlocked, attempt, onCollect, onNear, onFinished }) {
+  default: function PlayableWorld({ progress, unlocked, attempt, onCollect, onNear, onAim, onFinished }) {
     return <>
       <button onClick={() => onCollect(progress + 1)}>Pick up a fragment</button>
       <button onClick={() => onNear(unlocked ? 'bridge' : 'gate')}>Approach the gate</button>
       <button onClick={() => onFinished(attempt)}>Finish the jump</button>
       <button onClick={() => onNear('lantern')}>Approach a lantern</button>
       <button onClick={() => onNear('home')}>Approach the cottage</button>
+      {['Left', 'Center', 'Right'].map((lane, index) =>
+        <button key={lane} onClick={() => onAim(index)}>Line up {lane}</button>)}
     </>;
   },
 }));
 
 jest.mock('peerjs', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('./BeachRun', () => ({ __esModule: true, default: ({ onFinish }) =>
+  <button onClick={onFinish}>Reach high ground</button> }));
 
 let container;
 let root;
@@ -51,14 +55,17 @@ function enterBridge(rune) {
 }
 
 function settle(lane) {
-  click(lane);
+  click(`Line up ${lane}`);
+  click('Jump');
   click('Finish the jump');
 }
 
 test('traces the stars, crosses both routes, and completes the lighthouse chapter', () => {
   click('Play on one device →');
   for (const star of ['The first star', 'The second star', 'The third star']) click(star);
-  click('Follow the signal →');
+  click('Take their hand');
+  click('Run for high ground →');
+  click('Reach high ground');
   click('Guide');
   click('1Right→');
   click('Switch to Victoria ↔');

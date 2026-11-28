@@ -16,6 +16,7 @@ const bridgeSpacing = 3.8;
 const dock = step => bridgeStart - step * bridgeSpacing;
 const stoneZ = step => dock(step) - bridgeSpacing * 0.5;
 const laneX = lane => (lane - 1) * 2.15;
+const laneAt = x => THREE.MathUtils.clamp(Math.round(x / 2.15) + 1, 0, 2);
 const lanternSites = [[[-4, 1], [-3.4, -8]], [[4, 1], [3.4, -8]]];
 
 export default function World(props) {
@@ -288,6 +289,8 @@ export default function World(props) {
     if (onBridge) avatar.group.position.set(0, 0, dock(initialProgress));
     let animation = null;
     let handledAttempt = null;
+    let alignment = null;
+    let lastLane = -1;
     const companion = reunion ? traveler(1 - role) : null;
     if (companion) {
       companion.group.position.set(role === 1 ? -0.8 : 0.8, 0, 6);
@@ -306,9 +309,11 @@ export default function World(props) {
         1 - (event.clientY - bounds.top) / bounds.height * 2);
       ray.setFromCamera(pointer, camera);
       if (onBridge) {
+        if (latest.current.attempt || latest.current.bridgeProgress >= CROSSINGS) return;
         const tiles = bridgeTiles[latest.current.bridgeProgress] || [];
         const selected = ray.intersectObjects(tiles)[0];
-        if (selected) latest.current.onPick(selected.object.userData.lane);
+        const ground = ray.ray.intersectPlane(floor, new THREE.Vector3());
+        if (selected || ground) alignment = laneX(selected ? selected.object.userData.lane : laneAt(ground.x));
         return;
       }
       const target = lanterns.find(item => item.owner === role && item.index === latest.current.lights?.[role]);
@@ -328,8 +333,14 @@ export default function World(props) {
     renderer.domElement.addEventListener('pointerdown', walkTo);
     const directions = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd' };
     function press(event) {
+      if (event.target.closest('input,textarea,[contenteditable]') || event.altKey || event.ctrlKey || event.metaKey || latest.current.paused) return;
+      if (event.code === 'Space' && onBridge && latest.current.bridgeProgress < CROSSINGS) {
+        event.preventDefault();
+        if (!event.repeat && alignment === null) latest.current.onPick(laneAt(avatar.group.position.x));
+        return;
+      }
       const key = directions[event.key.toLowerCase()];
-      if (!key || event.target.closest('input,textarea,[contenteditable]') || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (!key) return;
       event.preventDefault();
       keyboard[key] = true;
     }
@@ -381,9 +392,26 @@ export default function World(props) {
         pos.set(0, 0, dock(bridgeProgress));
       }
       gateGroup.visible = !onBridge;
+      if (onBridge && !paused && !attempt && bridgeProgress < CROSSINGS) {
+        const sideways = Number(Boolean(keyboard.d || touch.current.d)) - Number(Boolean(keyboard.a || touch.current.a));
+        if (sideways) {
+          alignment = null;
+          pos.x = THREE.MathUtils.clamp(pos.x + sideways * 5.6 * delta, -2.72, 2.72);
+        } else if (alignment !== null) {
+          const difference = alignment - pos.x;
+          pos.x += Math.sign(difference) * Math.min(Math.abs(difference), delta * 8);
+          if (Math.abs(alignment - pos.x) < 0.02) alignment = null;
+        }
+        const lane = laneAt(pos.x);
+        if (lane !== lastLane) {
+          lastLane = lane;
+          latest.current.onAim(lane);
+        }
+      }
       if (onBridge && attempt && attempt !== handledAttempt) {
         handledAttempt = attempt;
-        animation = { start: now, attempt };
+        alignment = null;
+        animation = { start: now, attempt, origin: pos.x };
       }
       if (animation) {
         const selection = animation.attempt;
@@ -391,7 +419,8 @@ export default function World(props) {
         const first = t < 0.5;
         const progress = first ? t * 2 : (t - 0.5) * 2;
         const travel = first ? progress : 1 - progress;
-        pos.x = laneX(selection.lane) * travel;
+        pos.x = first ? THREE.MathUtils.lerp(animation.origin, laneX(selection.lane), progress) :
+          THREE.MathUtils.lerp(laneX(selection.lane), selection.safe ? 0 : animation.origin, progress);
         pos.z = selection.safe ? dock(selection.step) - bridgeSpacing * t :
           dock(selection.step) - bridgeSpacing * 0.5 * travel;
         pos.y = Math.sin(progress * Math.PI) * (first || selection.safe ? 0.66 : -0.46);
@@ -443,8 +472,9 @@ export default function World(props) {
         companion.group.position.lerp(new THREE.Vector3(x, 0, z), Math.min(1, delta * 13));
       }
       stars.rotation.y = Math.sin(now * 0.00017) * 0.035;
-      camera.position.set(pos.x, onBridge ? 5.35 : 4.55, pos.z + 6.7);
-      camera.lookAt(pos.x, onBridge ? 0.2 : 1.45, pos.z - (onBridge ? 4.4 : 3.9));
+      const cameraX = onBridge ? pos.x * 0.22 : pos.x;
+      camera.position.set(cameraX, onBridge ? 5.35 : 4.55, pos.z + 6.7);
+      camera.lookAt(cameraX, onBridge ? 0.2 : 1.45, pos.z - (onBridge ? 4.4 : 3.9));
       renderer.render(scene, camera);
       frame = requestAnimationFrame(render);
     }

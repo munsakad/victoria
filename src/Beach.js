@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import BeachRun from './BeachRun';
 
 const stars = [
   { name: 'The first star', x: 50, y: 28 },
@@ -6,16 +7,17 @@ const stars = [
   { name: 'The third star', x: 79, y: 33 },
 ];
 
-export default function Beach({ ready, partnerReady, connected, online, onReady, onContinue, onLocal, onExit }) {
+export default function Beach({ role, ready, partnerReady, connected, online, onReady, onContinue, onLocal, onExit }) {
   const [found, setFound] = useState([]);
+  const [running, setRunning] = useState(false);
   const storm = ready && (partnerReady || !online);
 
   function trace(index) {
     if (found.includes(index) || storm) return;
-    const next = [...found, index];
-    setFound(next);
-    if (next.length === stars.length) onReady();
+    setFound([...found, index]);
   }
+
+  if (running) return <BeachRun role={role} onFinish={onContinue} onExit={onExit} />;
 
   return (
     <main className={`beach ${storm ? 'beach-storm' : ''}`} aria-label="The beach prologue">
@@ -35,13 +37,14 @@ export default function Beach({ ready, partnerReady, connected, online, onReady,
         <p className="eyebrow">{storm ? 'THE SHATTERING' : 'PROLOGUE · THE SHORE'}</p>
         <h1>{storm ? 'The sea took the stars' : 'A night with Victoria'}</h1>
         {storm ? <>
-          <p>Thunder splits the sky. A wave tears your hands apart. When the water falls, you’re looking out from different shores. Your phone still has a signal.</p>
-          <button className="primary" onClick={onContinue}>Follow the signal →</button>
+          <p>Thunder splits the sky. A wave tears your hands apart. Make for the two lights on high ground.</p>
+          <button className="primary" onClick={() => setRunning(true)}>Run for high ground →</button>
         </> : <>
           <p>{found.length === 0 ? 'You and Victoria lie side by side on the sand, watching the stars and listening to the tide.' :
             found.length === 1 ? 'Victoria turns toward you. “If we ever lost each other, how would you find me?”' :
             '“Then let’s remember these three stars,” she says, taking your hand.'}</p>
-          <p className="beach-progress">{ready ? 'Waiting for your partner to finish tracing the stars…' : `Trace the three bright stars above you. ${found.length}/3`}</p>
+          {ready ? <p className="beach-progress">Waiting for your partner…</p> :
+            <button className="primary" onClick={onReady}>Take their hand</button>}
           {online && !connected && <button onClick={onLocal}>Continue on this device</button>}
         </>}
       </section>

@@ -264,3 +264,19 @@ p { margin: 0; }
 .beach-storm .beach-storm-image { opacity: 1; }
 @media (max-width: 600px) { .beach-storm-image { background-position: 74% center; } }
 @media (prefers-reduced-motion: reduce) { .beach-storm-image { transition: none; } }
+
+.storm-objective {
+  position: absolute; top: 4rem; left: 1rem; width: min(350px,calc(100% - 2rem));
+  padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 10px; background: #11192be8;
+  pointer-events: none;
+}
+.storm-objective h1 { font: 400 clamp(2rem,5vw,3.4rem)/0.95 var(--serif); margin: 0.42rem 0; }
+.storm-objective p:not(.eyebrow), .storm-controls p { color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
+.storm-objective progress { width: 100%; margin-top: 0.6rem; accent-color: var(--rose); }
+.storm-controls {
+  position: absolute; bottom: max(1rem,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(3,auto); gap: 0.45rem; text-align: center;
+}
+.storm-controls p { grid-column: 1 / -1; text-shadow: 0 1px 4px #080811; white-space: nowrap; }
+.storm-controls button { touch-action: none; user-select: none; }
+.bridge-jump { margin-top: 0.55rem; width: 100%; }
