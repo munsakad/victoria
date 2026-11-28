@@ -220,3 +220,47 @@ p { margin: 0; }
   .bridge-controls { bottom: 0.55rem; left: 0.55rem; transform: none; width: min(280px,calc(100% - 8.8rem)); }
   .bridge-controls .runes button { padding: 0.5rem 0.3rem; }
 }.phone-receipt { margin-top: 0.45rem; }
+
+.beach {
+  position: relative; isolation: isolate; min-height: 100svh; overflow: hidden;
+  display: flex; align-items: end;
+  background: linear-gradient(90deg,#0b0e1ed4 0%,#0a10216b 40%,transparent 75%),
+    linear-gradient(0deg,#090c199e,transparent 45%),
+    url('./assets/haven-shore.jpg') center / cover no-repeat, #0b1428;
+}
+.beach-exit { position: absolute; top: 1rem; left: 1rem; z-index: 2; }
+.beach-story { position: relative; width: min(37rem,100%); padding: 2rem clamp(1rem,5vw,5rem) clamp(2rem,7vh,5rem); text-shadow: 0 2px 16px #080917; }
+.beach-story h1 { font: 400 clamp(3.4rem,7vw,6.3rem)/0.87 var(--serif); margin: 0.65rem 0 1rem; color: #ffe1ed; }
+.beach-story p:not(.eyebrow) { color: #ecd9e7; line-height: 1.55; }
+.beach-story .beach-progress { margin-top: 0.7rem; font-size: 0.88rem; }
+.beach-story button { margin-top: 1rem; }
+.beach-star { position: absolute; z-index: 2; transform: translate(-50%,-50%); width: 47px; height: 47px; padding: 0;
+  background: #10193870; border: 1px solid #b7d3ff8a; border-radius: 50%; color: #f3eaff; text-shadow: 0 0 12px #a5b8ff; font-size: 1.3rem; }
+.beach-star[aria-pressed=true] { color: #29182d; background: #fac7dc; border-color: #fff4fd; box-shadow: 0 0 24px #ebb7ed94; }
+.beach-constellation, .beach-weather { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.beach-constellation line { stroke: #ffd7e9; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.beach-storm .beach-weather {
+  background: linear-gradient(90deg,#111a3680,#172038bb), repeating-linear-gradient(112deg,transparent 0 33px,#a9bce829 34px 35px,transparent 36px 100px);
+  animation: beach-storm 1.4s ease-in-out both;
+}
+@keyframes beach-storm {
+  0% { opacity: 0; } 25% { opacity: 0.7; } 35% { opacity: 0.45; }
+  41% { opacity: 0.85; } 100% { opacity: 0.76; }
+}
+@media (max-width: 600px) {
+  .beach { background-position: 74% center; }
+  .beach-story { background: linear-gradient(0deg,#090c19e8,transparent); padding-top: 3.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beach-storm .beach-weather { animation: none; }
+}
+.beach-storm-image {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg,#0b0e1ee3 0%,#0a102169 42%,transparent 74%),
+    linear-gradient(0deg,#090c198b,transparent 40%),
+    url('./assets/haven-storm.jpg') center / cover no-repeat;
+  transition: opacity 0.4s ease-out;
+}
+.beach-storm .beach-storm-image { opacity: 1; }
+@media (max-width: 600px) { .beach-storm-image { background-position: 74% center; } }
+@media (prefers-reduced-motion: reduce) { .beach-storm-image { transition: none; } }

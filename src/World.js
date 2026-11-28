@@ -16,6 +16,7 @@ const bridgeSpacing = 3.8;
 const dock = step => bridgeStart - step * bridgeSpacing;
 const stoneZ = step => dock(step) - bridgeSpacing * 0.5;
 const laneX = lane => (lane - 1) * 2.15;
+const lanternSites = [[[-4, 1], [-3.4, -8]], [[4, 1], [3.4, -8]]];
 
 export default function World(props) {
   const container = useRef(null);
@@ -177,7 +178,17 @@ export default function World(props) {
     const crystalBeam = reunion ? null : mesh(new THREE.CylinderGeometry(0.055, 0.39, 5, 8, 1, true), beacon, 0, 3.2, 0);
     const gateGroup = new THREE.Group();
     scene.add(gateGroup);
+    const lanterns = [];
+    let lanternBeam;
+    let lighthouse;
     if (reunion) {
+      lanternSites.forEach((sites, owner) => sites.forEach(([x, z], index) => {
+        mesh(new THREE.CylinderGeometry(0.49, 0.6, 0.18, 10), stone, x, 0.08, z);
+        box(stone, x, 0.54, z, 0.2, 1.04, 0.21);
+        const lamp = mesh(new THREE.OctahedronGeometry(0.28), dark, x, 1.21, z);
+        lanterns.push({ lamp, owner, index, x, z });
+      }));
+      lanternBeam = mesh(new THREE.CylinderGeometry(0.045, 0.3, 4.6, 12, 1, true), beacon, 0, 3.3, 0);
       box(stone, 0, 1.3, -18, 5, 2.65, 3.6);
       const roof = mesh(new THREE.ConeGeometry(3.7, 2, 4), dark, 0, 3.5, -18);
       roof.rotation.y = Math.PI / 4;
@@ -186,6 +197,9 @@ export default function World(props) {
       const lamp = new THREE.PointLight(0xff8caf, 20, 14);
       lamp.position.set(0, 2, -14);
       scene.add(lamp);
+      mesh(new THREE.CylinderGeometry(0.85, 1.42, 8, 12), stone, 5.5, 4, -24);
+      lighthouse = mesh(new THREE.CylinderGeometry(0.83, 0.83, 0.95, 12), dark, 5.5, 8.35, -24);
+      mesh(new THREE.ConeGeometry(1.12, 1.05, 12), dark, 5.5, 9.25, -24);
     } else {
       for (const side of [-1, 1]) {
         for (let i = 0; i < 5; i++) box(stone, side * 1.25, i * 0.65 + 0.33, gate[1], 0.7, 0.62, 0.95, gateGroup);
@@ -297,7 +311,9 @@ export default function World(props) {
         if (selected) latest.current.onPick(selected.object.userData.lane);
         return;
       }
-      const selected = crystals.find(crystal => {
+      const target = lanterns.find(item => item.owner === role && item.index === latest.current.lights?.[role]);
+      const targets = target ? [target.lamp] : crystals;
+      const selected = targets.find(crystal => {
         if (!crystal.visible) return false;
         const screen = crystal.position.clone().project(camera);
         return screen.z < 1 && Math.hypot((screen.x - pointer.x) * bounds.width, (screen.y - pointer.y) * bounds.height) < 104;
@@ -406,7 +422,18 @@ export default function World(props) {
         crystalBeam.visible = collected < fragments.length;
         if (crystalBeam.visible) crystalBeam.position.set(fragments[collected][0], 3.2, fragments[collected][1]);
       }
-      const next = reunion ? (Math.hypot(pos.x, pos.z + 15.5) < 2.4 ? 'home' : '') :
+      const lightCount = latest.current.lights || [0, 0];
+      const target = lanterns.find(item => item.owner === role && item.index === lightCount[role]);
+      if (reunion) {
+        for (const { lamp, owner, index } of lanterns) {
+          lamp.material = lightCount[owner] > index ? gold : target?.lamp === lamp ? glow : dark;
+        }
+        lanternBeam.visible = Boolean(target);
+        if (target) lanternBeam.position.set(target.x, 3.3, target.z);
+        lighthouse.material = latest.current.allLights ? glow : dark;
+      }
+      const nearLantern = target && Math.hypot(pos.x - target.x, pos.z - target.z) < 1.55;
+      const next = reunion ? (nearLantern ? 'lantern' : Math.hypot(pos.x, pos.z + 15.5) < 2.4 ? 'home' : '') :
         (onBridge ? 'bridge' : Math.hypot(pos.x, pos.z - gate[1]) < 2.4 ? 'gate' : '');
       if (next !== nearby) { nearby = next; onNear(next); }
       if (reunion) onPosition(pos.x, pos.z);

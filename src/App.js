@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import Peer from 'peerjs';
 import World, { CROSSINGS } from './World';
 import Phone from './Phone';
+import Beach from './Beach';
 import { useRoomCall } from './useRoomCall';
 
 const worlds = ['Kingdom of Silence', 'Kingdom of Echoes'];
 const runes = ['Moon', 'Rose', 'Star'];
-const fresh = () => ({ count: 0, gate: false, bridge: 0, ready: false });
-const roomId = code => 'until-we-find-each-other-v2-' + code.toLowerCase();
+const fresh = () => ({ shore: false, count: 0, gate: false, bridge: 0, ready: false, lights: 0 });
+const roomId = code => 'until-we-find-each-other-v3-' + code.toLowerCase();
 const normalize = value => value.trim().toLowerCase().replace(/[.!?]+$/, '');
 const practiceRoutes = [[0, 1, 2, 1, 0], [2, 0, 1, 2, 1]];
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('');
@@ -55,6 +56,7 @@ export default function App() {
   const lastPosition = useRef(0);
   const game = Boolean(mode);
   const reunion = players.every(player => player.ready);
+  const allLights = players.every(player => player.lights === 2);
   const me = players[role];
   const partner = players[1 - role];
   const call = useRoomCall(peer, link);
@@ -177,6 +179,10 @@ export default function App() {
           case 'progress': updatePlayer(other, { count: Math.min(3, Math.max(0, Number(data.count) || 0)) }); break;
           case 'crossing': updatePlayer(other, { bridge: Math.min(CROSSINGS, Math.max(0, Number(data.step) || 0)) }); break;
           case 'ready': updatePlayer(other, { ready: true }); break;
+          case 'shore-ready': updatePlayer(other, { shore: true }); break;
+          case 'lantern':
+            if (data.count === 1 || data.count === 2) updatePlayer(other, { lights: data.count });
+            break;
           case 'voice-ended': call.stop(); break;
           case 'position':
             if (Number.isFinite(data.x) && Number.isFinite(data.z)) remotePosition.current = { x: data.x, z: data.z };
@@ -240,6 +246,36 @@ export default function App() {
     send({ type: 'progress', count });
   }
 
+  function finishStars() {
+    updatePlayer(role, { shore: true });
+    send({ type: 'shore-ready' });
+  }
+
+  function continueLocally() {
+    call.stop();
+    closeRoom();
+    setMode('practice');
+    setConnected(false);
+    setStatus('');
+  }
+
+  function lightLantern() {
+    if (!reunion || near !== 'lantern' || me.lights >= 2) return;
+    const count = me.lights + 1;
+    setNear('');
+    updatePlayer(role, { lights: count });
+    send({ type: 'lantern', count });
+  }
+
+  function switchTraveler() {
+    setRole(1 - role);
+    setAttempt(null);
+    setTrail('');
+    setHint('');
+    setNear('');
+    setGuess('');
+  }
+
   function openGate() {
     if (mode === 'online' && role === 1) {
       if (normalize(guess)) send({ type: 'guess', value: guess.slice(0, 120) });
@@ -285,25 +321,34 @@ export default function App() {
     }
   };
 
+  if (game && prologue) return <Beach ready={me.shore} partnerReady={partner.shore}
+    connected={connected} online={mode === 'online'} onReady={finishStars}
+    onContinue={() => setPrologue(false)} onLocal={continueLocally} onExit={reset} />;
+
   if (game) return (
     <main className={`game ${reunion ? 'haven' : role ? 'echoes' : 'silence'}`}>
       <World key={`${role}-${reunion}`} role={role} reunion={reunion} progress={me.count}
         onCollect={collect} onNear={setNear} onPosition={position}
         unlocked={me.gate} bridgeProgress={me.bridge}
         attempt={attempt} onPick={pickLane} onFinished={finishCrossing}
-        remotePosition={remotePosition} touch={touch} online={mode === 'online'} paused={prologue || letterOpen} />
+        lights={players.map(player => player.lights)} allLights={allLights}
+        remotePosition={remotePosition} touch={touch} online={mode === 'online'} paused={letterOpen} />
       <header className="game-header">
         <button className="quiet" onClick={reset}>← Title</button>
         <span>{mode === 'practice' ? 'Pass & play' : connected ? '● Connected' : '○ Disconnected'}</span>
       </header>
       <section className="objective">
-        <p className="eyebrow">{reunion ? 'EPILOGUE' : 'CHAPTER I · A SIGN OF LIFE'}</p>
-        <h1>{reunion ? 'Haven' : worlds[role]}</h1>
-        <p>{reunion ? 'Follow the path to the cottage and find your letter.' : me.ready ? 'Wait at the far shore for your partner.' : me.gate ? 'Follow your partner’s directions and choose a stone at each river crossing.' : me.count < 3 ? 'Gather three glowing fragments to empower the gate.' : 'Find the stone arch and choose the rune marked in your partner’s world.'}</p>
+        <p className="eyebrow">{reunion ? 'CHAPTER II · THE LIGHT WE KEEP' : 'CHAPTER I · A SIGN OF LIFE'}</p>
+        <h1>{reunion ? 'Haven Lighthouse' : worlds[role]}</h1>
+        <p>{reunion ? (allLights ? 'The lighthouse is lit. Follow the path to the cottage for Victoria’s letter.' :
+          me.lights === 2 ? 'Your lanterns are lit. Help your partner find theirs.' : 'Find your next lantern by its beam and light it. You each have two.') :
+          me.ready ? 'You reached the far shore. Your partner still has to cross. Open Phone → Guide to send their safe steps.' : me.gate ? 'Follow your partner’s directions and choose a stone at each river crossing.' : me.count < 3 ? 'Gather three glowing fragments to empower the gate.' : 'Find the stone arch and choose the rune marked in your partner’s world.'}</p>
         {!reunion && !me.gate && <><div className="fragments" aria-label={`${me.count} of 3 fragments`}>{[1, 2, 3].map(n => <span key={n} className={n <= me.count ? 'lit' : ''}>◆</span>)}</div>
           <p className="rune">The rune for your partner is <strong>{runes[clues[1 - role]]}</strong>.</p></>}
         {!reunion && me.gate && <p className="crossing-status" aria-live="polite">{me.bridge}/{CROSSINGS} crossings · {trail || 'Keep to the lane your partner calls out.'}</p>}
-        {mode === 'practice' && !reunion && <button className="quiet" onClick={() => { setRole(1 - role); setAttempt(null); setTrail(''); setHint(''); setNear(''); setGuess(''); }}>Switch to {role === 0 ? 'Victoria' : 'the traveler'} ↔</button>}
+        {reunion && <p className="crossing-status" aria-live="polite">Lanterns · You {me.lights}/2 · Partner {partner.lights}/2</p>}
+        {mode === 'practice' && !allLights && <button className="quiet" onClick={switchTraveler}>Switch to {role === 0 ? 'Victoria' : 'the traveler'} ↔</button>}
+        {mode === 'online' && !connected && <button className="quiet" onClick={continueLocally}>Continue on this device</button>}
       </section>
       <Phone partnerName={role ? 'Traveler' : 'Victoria'} mode={mode} connected={connected}
         messages={messages} role={role} route={routes[1 - role]} partner={partner}
@@ -312,12 +357,6 @@ export default function App() {
           call.stop();
         }} />
       {status && <p className="connection-note" role="status">{status}</p>}
-      {prologue && <div className="overlay"><section className="dialog letter" role="dialog" aria-modal="true" aria-label="The Shattering">
-        <p className="eyebrow">HAVEN</p><h2>The Shattering</h2>
-        <p>One night beneath the stars, Victoria asked, “If we ever lost each other, how would you find me?”</p>
-        <p className="story-beat">Before you could answer, the sky broke. You awoke in different worlds with one phone signal and one reason to find your way home.</p>
-        <button className="primary" autoFocus onClick={() => setPrologue(false)}>Begin Chapter I →</button>
-      </section></div>}
       {near === 'gate' && !me.gate && <div className="interaction">
         <h2>The memory gate</h2>
         {me.count < 3 ? <p>Collect all three fragments first.</p> : <>
@@ -340,12 +379,14 @@ export default function App() {
         <div className="runes">{['Left', 'Center', 'Right'].map((lane, index) =>
           <button key={lane} disabled={Boolean(attempt)} onClick={() => pickLane(index)}>{lane}</button>)}</div>
       </section>}
-      {reunion && near === 'home' && <button className="primary read-letter" onClick={() => setLetterOpen(true)}>♡ Read Victoria’s letter</button>}
+      {reunion && near === 'lantern' && !allLights && <button className="primary read-letter" onClick={lightLantern}>Light lantern {me.lights + 1}</button>}
+      {reunion && near === 'home' && allLights && <button className="primary read-letter" onClick={() => setLetterOpen(true)}>♡ Read Victoria’s letter</button>}
       {letterOpen && <div className="overlay"><section className="dialog letter" role="dialog" aria-modal="true" aria-label="Letter for Victoria">
         <button className="close" aria-label="Close letter" onClick={() => setLetterOpen(false)}>×</button>
         <p className="eyebrow">HOME IS YOU</p><h2>My Victoria,</h2>
-        <p>{letter || 'You asked how I would find you if we ever lost each other. No matter how far apart we are or how difficult the road becomes, I will always make the effort to find my way back to you. Home was never a place. Home was you.'}</p>
-        <span className="heart">♡</span>
+        <p>{letter || 'At the beach you asked how I’d find you if we ever lost each other. I looked for our stars, and when I couldn’t see them, I followed your voice. I’ll always make the effort to find my way back to you. Home was never a place. Home was you.'}</p>
+        <p className="story-beat">The storm is over. You found each other.</p>
+        <button className="primary" onClick={reset}>Finish adventure</button>
       </section></div>}
       <div className="game-controls">
         <span>WASD / ARROWS / CLICK TO MOVE</span>
@@ -376,7 +417,7 @@ export default function App() {
         <button className="close" onClick={reset} aria-label="Close">×</button>
         <span className="heart">♡</span>
         <h2>{panel === 'host' ? 'Create a room' : panel === 'join' ? 'Join a room' : 'How to play'}</h2>
-        {panel === 'help' ? <p>Gather three fragments in each world. Use the in-game phone to text or call your partner. Share their gate rune and guide them over five river crossings using the Guide screen. Both travelers must reach the far shore to find Haven. Move with WASD, the arrow keys, or the touch controls. You can also click or tap the ground to walk there.</p> :
+        {panel === 'help' ? <p>Trace the stars together at the beach. After the storm, gather fragments and use your phone’s Guide to share gate runes and safe river crossings. When both travelers reach Haven, light all four lanterns and head for the cottage. Move with WASD, arrow keys, touch controls, or click and tap to walk.</p> :
           panel === 'host' && invite ? <>
             <label htmlFor="invite">Private invitation</label><input id="invite" value={invite} readOnly onFocus={event => event.target.select()} />
             <button className="primary" onClick={async () => { try { await navigator.clipboard.writeText(invite); setCopied(true); } catch { document.getElementById('invite')?.select(); } }}>{copied ? 'Link copied' : 'Copy invitation'}</button>
