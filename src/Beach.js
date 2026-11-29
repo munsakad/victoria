@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import BeachRun from './BeachRun';
+import { preloadTraveler } from './travelerModel';
 
 const stars = [
   { name: 'The first star', x: 50, y: 28 },
@@ -11,6 +12,8 @@ export default function Beach({ role, ready, partnerReady, connected, online, on
   const [found, setFound] = useState([]);
   const [running, setRunning] = useState(false);
   const storm = ready && (partnerReady || !online);
+
+  useEffect(() => { preloadTraveler(role).catch(() => {}); }, [role]);
 
   function trace(index) {
     if (found.includes(index) || storm) return;

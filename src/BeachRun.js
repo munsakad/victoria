@@ -9,6 +9,7 @@ export default function BeachRun({ role, onFinish, onExit }) {
   finishRun.current = onFinish;
   const input = useRef({});
   const [round, setRound] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [distance, setDistance] = useState(0);
   const [danger, setDanger] = useState('');
   const [failed, setFailed] = useState('');
@@ -25,7 +26,16 @@ export default function BeachRun({ role, onFinish, onExit }) {
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
     element.appendChild(renderer.domElement);
-    const { scene, camera, update, dispose } = createStormScene(role);
+    const { scene, camera, update, ready, dispose } = createStormScene(role);
+    let alive = true;
+    let loaded = false;
+    const start = () => {
+      if (!alive || loaded) return;
+      loaded = true;
+      setLoading(false);
+    };
+    const wait = window.setTimeout(start, 8500);
+    ready.then(() => { window.clearTimeout(wait); start(); });
 
     function resize() {
       renderer.setSize(element.clientWidth, element.clientHeight);
@@ -59,7 +69,7 @@ export default function BeachRun({ role, onFinish, onExit }) {
       const dt = Math.min(0.045, (now - previous) / 1000);
       previous = now;
       const pressed = key => Boolean(keys[key] || input.current[key]);
-      advanceRun(state, dt, Number(pressed('right')) - Number(pressed('left')), pressed('jump'));
+      if (loaded) advanceRun(state, dt, Number(pressed('right')) - Number(pressed('left')), pressed('jump'));
       keys.jump = false;
       input.current.jump = false;
       const { z, outcome, tide, blocked } = state;
@@ -79,6 +89,8 @@ export default function BeachRun({ role, onFinish, onExit }) {
     }
     frame = requestAnimationFrame(run);
     return () => {
+      alive = false;
+      window.clearTimeout(wait);
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('keydown', keyDown);
@@ -104,6 +116,7 @@ export default function BeachRun({ role, onFinish, onExit }) {
         <p className="eyebrow">THE SHATTERING</p>
         <h1>Run from the tide</h1>
         <p>Steer around rocks. Jump over driftwood marked by two lights.</p>
+        {loading && !unavailable && <p role="status">Loading your character...</p>}
         {danger && <p className="storm-warning" role="status">{danger}</p>}
         <progress max={finish} value={distance} aria-label="Distance to high ground" />
       </section>

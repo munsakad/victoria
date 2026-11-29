@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import travelerArt from './assets/traveler.png';
-import victoriaArt from './assets/victoria.png';
+import { createTraveler } from './travelerModel';
 import echoesArt from './assets/echoes-landscape.jpg';
 import silenceArt from './assets/silence-landscape.jpg';
 import stoneArt from './assets/trail-stone.jpg';
@@ -266,21 +265,14 @@ export default function World(props) {
     }
 
     function traveler(which) {
-      const group = new THREE.Group();
+      const actor = createTraveler(which);
+      const { group } = actor;
       scene.add(group);
-      const material = new THREE.SpriteMaterial({
-        map: texture(which ? victoriaArt : travelerArt), transparent: true, depthWrite: false, fog: true, toneMapped: false,
-      });
-      materials.add(material);
-      const sprite = new THREE.Sprite(material);
-      sprite.center.set(0.5, 0.05);
-      sprite.scale.set(1.57, 2.36, 1);
-      group.add(sprite);
       const shadow = mesh(new THREE.CircleGeometry(0.48, 20),
         new THREE.MeshBasicMaterial({ color: 0x09090e, opacity: 0.47, transparent: true, depthWrite: false }), 0, 0.015, 0, group);
       shadow.rotation.x = -Math.PI / 2;
       shadow.scale.y = 0.6;
-      return { group, sprite };
+      return actor;
     }
     const avatar = traveler(role);
     avatar.group.position.set(role === 1 ? 0.8 : -0.8, 0, 6);
@@ -385,7 +377,6 @@ export default function World(props) {
         pos.z = THREE.MathUtils.clamp(pos.z + dz * speed, reunion ? -15.65 : -20.55, 10);
 
       }
-      avatar.sprite.position.y = moving ? Math.sin(now * 0.013) * 0.045 : 0;
       if (!reunion && unlocked && !onBridge && pos.z < -19.15 && Math.abs(pos.x) < 2.5) {
         onBridge = true;
         destination = null;
@@ -471,6 +462,8 @@ export default function World(props) {
         companion.group.visible = true;
         companion.group.position.lerp(new THREE.Vector3(x, 0, z), Math.min(1, delta * 13));
       }
+      avatar.update(delta, { airborne: Boolean(animation), face: !onBridge });
+      companion?.update(delta);
       stars.rotation.y = Math.sin(now * 0.00017) * 0.035;
       const cameraX = onBridge ? pos.x * 0.22 : pos.x;
       camera.position.set(cameraX, onBridge ? 5.35 : 4.55, pos.z + 6.7);
@@ -489,6 +482,8 @@ export default function World(props) {
       geometries.forEach(geometry => geometry.dispose());
       materials.forEach(material => material.dispose());
       textures.forEach(map => map.dispose());
+      avatar.dispose();
+      companion?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };

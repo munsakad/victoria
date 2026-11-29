@@ -19,6 +19,7 @@ jest.mock('./World', () => ({
 }));
 
 jest.mock('peerjs', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('./travelerModel', () => ({ preloadTraveler: () => Promise.resolve() }));
 jest.mock('./BeachRun', () => ({ __esModule: true, default: ({ onFinish }) =>
   <button onClick={onFinish}>Reach high ground</button> }));
 
